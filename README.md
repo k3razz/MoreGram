@@ -1,5 +1,7 @@
 <p align="center">
-  <img docs/images/MoreGram.webp" width="96" alt="MoreGram">
+  <img src="docs/images/MoreGram.webp" width="96" alt="MoreGram">
 </p>
 
-<h1>MoreGram</h1>
+<p align="center">
+ <h1>MoreGram</h1>
+</p>
