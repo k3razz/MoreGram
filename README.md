@@ -2,6 +2,12 @@
   <img src="docs/images/MoreGram.webp" width="96" alt="MoreGram">
 </p>
 
+<h1 align="center">MoreGram</h1>
+
 <p align="center">
-  <h1>MoreGram</h1>
+  A third-party Telegram client for Android, built on the
+  <a href="https://github.com/DrKLO/Telegram">official sources</a>.
+</p>
+
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-orange.svg" alt="License"></a>
 </p>
