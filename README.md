@@ -9,5 +9,6 @@
   <a href="https://github.com/DrKLO/Telegram">official sources</a>.
 </p>
 
+<p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-orange.svg" alt="License"></a>
 </p>
