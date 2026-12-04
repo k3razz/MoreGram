@@ -122,10 +122,6 @@ jobs:
 
           p = Path("TMessagesProj/src/main/res/values/strings.xml")
           s = p.read_text()
-          s, a = re.subn(r'<string name="AppName">.*?</string>', '<string name="AppName">MoreGram</string>', s, count=1)
-          s, b = re.subn(r'<string name="AppNameBeta">.*?</string>', '<string name="AppNameBeta">MoreGram Beta</string>', s, count=1)
-          if a != 1 or b != 1:
-              raise SystemExit("Failed to set app display name")
           s, a = re.subn(r'<string name="AppName">.*?</string>', '<string name="AppName">[%s] MoreGram</string>' % count, s, count=1)
           s, b = re.subn(r'<string name="AppNameBeta">.*?</string>', '<string name="AppNameBeta">[%s] MoreGram</string>' % count, s, count=1)
           if a != 1 or b != 1:
