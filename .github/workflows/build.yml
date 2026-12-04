@@ -126,10 +126,27 @@ jobs:
           s, b = re.subn(r'<string name="AppNameBeta">.*?</string>', '<string name="AppNameBeta">MoreGram Beta</string>', s, count=1)
           if a != 1 or b != 1:
               raise SystemExit("Failed to set app display name")
+          s, a = re.subn(r'<string name="AppName">.*?</string>', '<string name="AppName">[%s] MoreGram</string>' % count, s, count=1)
+          s, b = re.subn(r'<string name="AppNameBeta">.*?</string>', '<string name="AppNameBeta">[%s] MoreGram</string>' % count, s, count=1)
+          if a != 1 or b != 1:
+              raise SystemExit("Failed to set capacity display name")
           p.write_text(s)
+
+          import json
+          source_json = Path("TMessagesProj/google-services.json")
+          if source_json.exists():
+              data = json.loads(source_json.read_text())
+              clients = data.get("client", [])
+              selected = next((client for client in clients if client.get("client_info", {}).get("android_client_info", {}).get("package_name") == "org.telegram.messenger"), None)
+              if selected is None:
+                  raise SystemExit("Firebase config has no base MoreGram client")
+              selected["client_info"]["android_client_info"]["package_name"] = "org.telegram.messenger.moregram" + str(count)
+              data["client"] = [selected]
+              Path("TMessagesProj_App/google-services.json").write_text(json.dumps(data, indent=2))
           PY
-            ./gradlew --no-daemon --stacktrace :TMessagesProj_App:assembleAfatRelease
-            APK="$(find TMessagesProj_App/build/outputs/apk -type f -name '*.apk' -print -quit)"
+            rm -rf TMessagesProj_App/build/outputs/apk/afat/release
+            ./gradlew --no-daemon --stacktrace :TMessagesProj_App:assembleAfatRelease -PaccountLimit="$COUNT"
+            APK="$(find TMessagesProj_App/build/outputs/apk -type f -name 'app.apk' -print -quit)"
             test -n "$APK" || { echo "::error::APK for $COUNT accounts not found"; exit 1; }
             cp "$APK" "release-files/Moregram-$COUNT.apk"
             echo "::endgroup::"
