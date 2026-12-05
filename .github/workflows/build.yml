@@ -1,8 +1,5 @@
 name: Build MoreGram
 on:
-  push:
-    branches:
-      - master
   workflow_dispatch:
     inputs:
       release:
