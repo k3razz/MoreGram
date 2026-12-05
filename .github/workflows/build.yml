@@ -16,11 +16,11 @@ jobs:
   prepare:
     runs-on: ubuntu-24.04
     outputs:
-      version: \${{ steps.version.outputs.version }}
-      tag: \${{ steps.version.outputs.tag }}
-      label: \${{ steps.version.outputs.label }}
-      title: \${{ steps.version.outputs.title }}
-      pre: \${{ steps.version.outputs.pre }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      label: ${{ steps.version.outputs.label }}
+      title: ${{ steps.version.outputs.title }}
+      pre: ${{ steps.version.outputs.pre }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,7 +43,7 @@ jobs:
               print(f"{a}.{b}.{c + 1}")
           PY
           )"
-          if [[ "\${{ inputs.release }}" == "true" ]]; then
+          if [[ "${{ inputs.release }}" == "true" ]]; then
             TAG="$VERSION"; LABEL="$VERSION"; TITLE="MoreGram $VERSION"; PRE="false"
           else
             TAG="pr-$VERSION"; LABEL="Beta $VERSION"; TITLE="MoreGram Beta $VERSION"; PRE="true"
@@ -63,15 +63,15 @@ jobs:
       matrix:
         account_limit: [16, 32, 48, 64]
     env:
-      TG_API_ID: \${{ secrets.TG_API_ID }}
-      TG_API_HASH: \${{ secrets.TG_API_HASH }}
-      GH_TOKEN: \${{ github.token }}
-      COUNT: \${{ matrix.account_limit }}
-      VERSION_LABEL: \${{ needs.prepare.outputs.label }}
-      RELEASE_TAG: \${{ needs.prepare.outputs.tag }}
-      RELEASE_TITLE: \${{ needs.prepare.outputs.title }}
-      RELEASE_VERSION: \${{ needs.prepare.outputs.version }}
-      IS_PRERELEASE: \${{ needs.prepare.outputs.pre }}
+      TG_API_ID: ${{ secrets.TG_API_ID }}
+      TG_API_HASH: ${{ secrets.TG_API_HASH }}
+      GH_TOKEN: ${{ github.token }}
+      COUNT: ${{ matrix.account_limit }}
+      VERSION_LABEL: ${{ needs.prepare.outputs.label }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+      RELEASE_TITLE: ${{ needs.prepare.outputs.title }}
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      IS_PRERELEASE: ${{ needs.prepare.outputs.pre }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -108,7 +108,7 @@ jobs:
           test -n "$TG_API_HASH" || { echo "::error::Missing TG_API_HASH repository secret"; exit 1; }
           sed -i "s/^APP_VERSION_NAME=.*/APP_VERSION_NAME=$VERSION_LABEL/" gradle.properties
           sed -i "s/^APP_VERSION_CODE=.*/APP_VERSION_CODE=$((7407 + GITHUB_RUN_NUMBER))/" gradle.properties
-      - name: Patch app for \${{ matrix.account_limit }} accounts
+      - name: Patch app for ${{ matrix.account_limit }} accounts
         shell: bash
         run: |
           set -euo pipefail
