@@ -26,8 +26,8 @@ android {
     buildToolsVersion '36.0.0'
 
     def accountLimit = (project.findProperty('accountLimit') ?: '16').toString()
-    if (!(accountLimit in ['16', '32', '48', '64'])) {
-        throw new GradleException("Unsupported accountLimit: ${accountLimit}")
+    if (!(accountLimit in ['96'])) {
+        throw new GradleException("Unsupported accountLimit: ${accountLimit}; this repository builds only the 96-account APK")
     }
     defaultConfig.applicationId = APP_PACKAGE + ".moregram" + accountLimit
 
