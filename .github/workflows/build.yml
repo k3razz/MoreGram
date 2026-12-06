@@ -1,86 +1,35 @@
-name: Build MoreGram
+name: Build MoreGram (96 accounts)
+
 on:
   workflow_dispatch:
-    inputs:
-      release:
-        description: "Stable release (on) or beta pre-release (off)"
-        required: true
-        type: boolean
-        default: true
+
 permissions:
   contents: write
+
 concurrency:
   group: moregram-release
   cancel-in-progress: false
+
 jobs:
-  prepare:
-    runs-on: ubuntu-24.04
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      tag: ${{ steps.version.outputs.tag }}
-      label: ${{ steps.version.outputs.label }}
-      title: ${{ steps.version.outputs.title }}
-      pre: ${{ steps.version.outputs.pre }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Calculate version
-        id: version
-        shell: bash
-        run: |
-          git fetch --tags --force
-          VERSION="$(python3 - <<'PY'
-          import re, subprocess
-          found = []
-          for tag in subprocess.check_output(["git", "tag", "--list"], text=True).splitlines():
-              value = tag[3:] if tag.startswith("pr-") else tag
-              match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", value)
-              if match: found.append(tuple(map(int, match.groups())))
-          if not found: print("1.0.0")
-          else:
-              a, b, c = max(found)
-              print(f"{a}.{b}.{c + 1}")
-          PY
-          )"
-          if [[ "${{ inputs.release }}" == "true" ]]; then
-            TAG="$VERSION"; LABEL="$VERSION"; TITLE="MoreGram $VERSION"; PRE="false"
-          else
-            TAG="pr-$VERSION"; LABEL="Beta $VERSION"; TITLE="MoreGram Beta $VERSION"; PRE="true"
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "label=$LABEL" >> "$GITHUB_OUTPUT"
-          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
-          echo "pre=$PRE" >> "$GITHUB_OUTPUT"
-  build:
-    needs: prepare
+  build-and-release:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        account_limit: [16, 32, 48, 64]
     env:
       TG_API_ID: ${{ secrets.TG_API_ID }}
       TG_API_HASH: ${{ secrets.TG_API_HASH }}
       GH_TOKEN: ${{ github.token }}
-      COUNT: ${{ matrix.account_limit }}
-      VERSION_LABEL: ${{ needs.prepare.outputs.label }}
-      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-      RELEASE_TITLE: ${{ needs.prepare.outputs.title }}
-      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
-      IS_PRERELEASE: ${{ needs.prepare.outputs.pre }}
+      ACCOUNT_LIMIT: "96"
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           submodules: recursive
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - name: Install Android SDK components
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
@@ -100,95 +49,114 @@ jobs:
             exit "$SDKMANAGER_STATUS"
           fi
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
       - uses: gradle/actions/setup-gradle@v4
-      - name: Validate secrets and set application version
+
+      - name: Validate secrets and set version
         shell: bash
         run: |
+          set -euo pipefail
           test -n "$TG_API_ID" || { echo "::error::Missing TG_API_ID repository secret"; exit 1; }
           test -n "$TG_API_HASH" || { echo "::error::Missing TG_API_HASH repository secret"; exit 1; }
-          sed -i "s/^APP_VERSION_NAME=.*/APP_VERSION_NAME=$VERSION_LABEL/" gradle.properties
+          VERSION="$(python3 - <<'PY'
+          import re, subprocess
+          versions = []
+          for tag in subprocess.check_output(["git", "tag", "--list"], text=True).splitlines():
+              tag = tag.removeprefix("pr-")
+              match = re.fullmatch(r"(\\d+)\\.(\\d+)\\.(\\d+)", tag)
+              if match:
+                  versions.append(tuple(map(int, match.groups())))
+          if not versions:
+              print("1.0.0")
+          else:
+              major, minor, patch = max(versions)
+              print(f"{major}.{minor}.{patch + 1}")
+          PY
+          )"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          sed -i "s/^APP_VERSION_NAME=.*/APP_VERSION_NAME=$VERSION/" gradle.properties
           sed -i "s/^APP_VERSION_CODE=.*/APP_VERSION_CODE=$((7407 + GITHUB_RUN_NUMBER))/" gradle.properties
-      - name: Patch app for ${{ matrix.account_limit }} accounts
+
+      - name: Configure 96-account build
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import os, re, json
+          import json, os, re
           from pathlib import Path
-          count = int(os.environ["COUNT"])
+          count = int(os.environ["ACCOUNT_LIMIT"])
+
           p = Path("TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java")
           s = p.read_text()
-          s, a = re.subn(r"MAX_ACCOUNT_DEFAULT_COUNT = \d+;", f"MAX_ACCOUNT_DEFAULT_COUNT = {count};", s, count=1)
-          s, b = re.subn(r"MAX_ACCOUNT_COUNT = \d+;", f"MAX_ACCOUNT_COUNT = {count};", s, count=1)
-          s, c = re.subn(r"return hasPremiumOnAccounts\(\) \? 5 : 3;", "return MAX_ACCOUNT_COUNT;", s, count=1)
+          s, a = re.subn(r"MAX_ACCOUNT_DEFAULT_COUNT = \\d+;", f"MAX_ACCOUNT_DEFAULT_COUNT = {count};", s, count=1)
+          s, b = re.subn(r"MAX_ACCOUNT_COUNT = \\d+;", f"MAX_ACCOUNT_COUNT = {count};", s, count=1)
+          s, c = re.subn(r"return hasPremiumOnAccounts\\(\\) \\? 5 : 3;", "return MAX_ACCOUNT_COUNT;", s, count=1)
           if (a != 1 or b != 1 or c != 1):
-              raise SystemExit(f"Failed to patch Java account limits (matches: {a}, {b}, {c})")
+              raise SystemExit(f"UserConfig patch failed: {a}, {b}, {c}")
           p.write_text(s)
+
           p = Path("TMessagesProj/jni/tgnet/Defines.h")
-          s, n = re.subn(r"(?m)^#define MAX_ACCOUNT_COUNT \d+$", f"#define MAX_ACCOUNT_COUNT {count}", p.read_text(), count=1)
-          if n != 1: raise SystemExit("Failed to patch native account limit")
+          s, n = re.subn(r"(?m)^#define MAX_ACCOUNT_COUNT \\d+$", f"#define MAX_ACCOUNT_COUNT {count}", p.read_text(), count=1)
+          if n != 1:
+              raise SystemExit("Native account limit patch failed")
           p.write_text(s)
+
           p = Path("TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java")
           s = p.read_text()
-          s, a = re.subn(r"public static int APP_ID = \d+;", f"public static int APP_ID = {os.environ['TG_API_ID']};", s, count=1)
+          s, a = re.subn(r"public static int APP_ID = \\d+;", f"public static int APP_ID = {os.environ['TG_API_ID']};", s, count=1)
           s, b = re.subn(r'public static String APP_HASH = "[^"]*";', f'public static String APP_HASH = "{os.environ["TG_API_HASH"]}";', s, count=1)
-          if a != 1 or b != 1: raise SystemExit("Failed to inject API credentials")
+          if a != 1 or b != 1:
+              raise SystemExit("Telegram API credentials patch failed")
           p.write_text(s)
+
           p = Path("TMessagesProj/src/main/res/values/strings.xml")
           s = p.read_text()
-          s, a = re.subn(r'<string name="AppName">.*?</string>', f'<string name="AppName">[{count}] MoreGram</string>', s, count=1)
-          s, b = re.subn(r'<string name="AppNameBeta">.*?</string>', f'<string name="AppNameBeta">[{count}] MoreGram</string>', s, count=1)
-          if a != 1 or b != 1: raise SystemExit("Failed to set capacity display name")
+          s, a = re.subn(r'<string name="AppName">.*?</string>', f'<string name="AppName">MoreGram</string>', s, count=1)
+          s, b = re.subn(r'<string name="AppNameBeta">.*?</string>', f'<string name="AppNameBeta">MoreGram</string>', s, count=1)
+          if a != 1 or b != 1:
+              raise SystemExit("App display name patch failed")
           p.write_text(s)
+
           source_json = Path("TMessagesProj/google-services.json")
           if source_json.exists():
               data = json.loads(source_json.read_text())
               clients = data.get("client", [])
               selected = next((x for x in clients if x.get("client_info", {}).get("android_client_info", {}).get("package_name") == "org.telegram.messenger"), None)
-              if selected is None: raise SystemExit("Firebase config has no base MoreGram client")
-              selected["client_info"]["android_client_info"]["package_name"] = "org.telegram.messenger.moregram" + str(count)
+              if selected is None:
+                  raise SystemExit("Firebase config has no base package client")
+              selected["client_info"]["android_client_info"]["package_name"] = "org.telegram.messenger.moregram96"
               data["client"] = [selected]
               Path("TMessagesProj_App/google-services.json").write_text(json.dumps(data, indent=2))
           PY
-      - name: Build APK
+
+      - name: Build universal APK
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon --stacktrace :TMessagesProj_App:assembleAfatRelease -PaccountLimit="$COUNT"
+          ./gradlew --no-daemon --stacktrace :TMessagesProj_App:assembleAfatRelease -PaccountLimit=96
           APK="$(find TMessagesProj_App/build/outputs/apk -type f -name 'app.apk' -print -quit)"
-          test -n "$APK" || { echo "::error::APK for $COUNT accounts not found"; exit 1; }
+          test -n "$APK" || { echo "::error::APK not found"; exit 1; }
 
-          # A universal APK must contain native libraries for both ARM ABIs.
-          ABI_LIST="$(unzip -Z1 "$APK" | awk -F/ '$1 == "lib" && ($2 == "armeabi-v7a" || $2 == "arm64-v8a") && $NF ~ /\.so$/ { print $2 }' | sort -u)"
+          ABI_LIST="$(unzip -Z1 "$APK" | awk -F/ '$1 == "lib" && ($2 == "armeabi-v7a" || $2 == "arm64-v8a") && $NF ~ /\\.so$/ { print $2 }' | sort -u)"
           for ABI in armeabi-v7a arm64-v8a; do
-            if ! grep -qx "$ABI" <<< "$ABI_LIST"; then
-              echo "::error::APK for $COUNT accounts is missing native libraries for $ABI"
-              exit 1
-            fi
+            grep -qx "$ABI" <<< "$ABI_LIST" || { echo "::error::APK is missing $ABI"; exit 1; }
           done
-          echo "Verified ARM ABIs in $APK:"
-          printf '%s\n' "$ABI_LIST"
 
           mkdir -p release-files
-          cp "$APK" "release-files/Moregram-$COUNT.apk"
-      - name: Publish this APK immediately
+          cp "$APK" release-files/Moregram-96.apk
+          aapt dump badging release-files/Moregram-96.apk | grep -q "package: name='org.telegram.messenger.moregram96'"
+
+      - name: Publish APK to GitHub Release
         shell: bash
         run: |
           set -euo pipefail
-          NOTES="MoreGram $RELEASE_VERSION
+          TAG="$VERSION"
+          NOTES="MoreGram $VERSION
 
-          Developer: k3razz
+          - One universal APK
+          - Maximum 96 accounts
+          - Supports armeabi-v7a and arm64-v8a"
 
-          - Moregram-16.apk — maximum 16 accounts
-          - Moregram-32.apk — maximum 32 accounts
-          - Moregram-48.apk — maximum 48 accounts
-          - Moregram-64.apk — maximum 64 accounts"
-          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            if [[ "$IS_PRERELEASE" == "true" ]]; then
-              gh release create "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes "$NOTES" --prerelease
-            else
-              gh release create "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes "$NOTES"
-            fi
-          fi
-          gh release upload "$RELEASE_TAG" "release-files/Moregram-$COUNT.apk" --clobber
-          echo "Published Moregram-$COUNT.apk to $RELEASE_TAG"
+          gh release create "$TAG" release-files/Moregram-96.apk \
+            --title "MoreGram $VERSION" \
+            --notes "$NOTES"
