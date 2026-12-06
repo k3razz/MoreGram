@@ -63,7 +63,7 @@ jobs:
           versions = []
           for tag in subprocess.check_output(["git", "tag", "--list"], text=True).splitlines():
               tag = tag.removeprefix("pr-")
-              match = re.fullmatch(r"(\\d+)\\.(\\d+)\\.(\\d+)", tag)
+              match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", tag)
               if match:
                   versions.append(tuple(map(int, match.groups())))
           if not versions:
@@ -88,22 +88,22 @@ jobs:
 
           p = Path("TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java")
           s = p.read_text()
-          s, a = re.subn(r"MAX_ACCOUNT_DEFAULT_COUNT = \\d+;", f"MAX_ACCOUNT_DEFAULT_COUNT = {count};", s, count=1)
-          s, b = re.subn(r"MAX_ACCOUNT_COUNT = \\d+;", f"MAX_ACCOUNT_COUNT = {count};", s, count=1)
-          s, c = re.subn(r"return hasPremiumOnAccounts\\(\\) \\? 5 : 3;", "return MAX_ACCOUNT_COUNT;", s, count=1)
+          s, a = re.subn(r"MAX_ACCOUNT_DEFAULT_COUNT = \d+;", f"MAX_ACCOUNT_DEFAULT_COUNT = {count};", s, count=1)
+          s, b = re.subn(r"MAX_ACCOUNT_COUNT = \d+;", f"MAX_ACCOUNT_COUNT = {count};", s, count=1)
+          s, c = re.subn(r"return hasPremiumOnAccounts\(\) \? 5 : 3;", "return MAX_ACCOUNT_COUNT;", s, count=1)
           if (a != 1 or b != 1 or c != 1):
               raise SystemExit(f"UserConfig patch failed: {a}, {b}, {c}")
           p.write_text(s)
 
           p = Path("TMessagesProj/jni/tgnet/Defines.h")
-          s, n = re.subn(r"(?m)^#define MAX_ACCOUNT_COUNT \\d+$", f"#define MAX_ACCOUNT_COUNT {count}", p.read_text(), count=1)
+          s, n = re.subn(r"(?m)^#define MAX_ACCOUNT_COUNT \d+$", f"#define MAX_ACCOUNT_COUNT {count}", p.read_text(), count=1)
           if n != 1:
               raise SystemExit("Native account limit patch failed")
           p.write_text(s)
 
           p = Path("TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java")
           s = p.read_text()
-          s, a = re.subn(r"public static int APP_ID = \\d+;", f"public static int APP_ID = {os.environ['TG_API_ID']};", s, count=1)
+          s, a = re.subn(r"public static int APP_ID = \d+;", f"public static int APP_ID = {os.environ['TG_API_ID']};", s, count=1)
           s, b = re.subn(r'public static String APP_HASH = "[^"]*";', f'public static String APP_HASH = "{os.environ["TG_API_HASH"]}";', s, count=1)
           if a != 1 or b != 1:
               raise SystemExit("Telegram API credentials patch failed")
@@ -137,14 +137,14 @@ jobs:
           APK="$(find TMessagesProj_App/build/outputs/apk -type f -name 'app.apk' -print -quit)"
           test -n "$APK" || { echo "::error::APK not found"; exit 1; }
 
-          ABI_LIST="$(unzip -Z1 "$APK" | awk -F/ '$1 == "lib" && ($2 == "armeabi-v7a" || $2 == "arm64-v8a") && $NF ~ /\\.so$/ { print $2 }' | sort -u)"
+          ABI_LIST="$(unzip -Z1 "$APK" | awk -F/ '$1 == "lib" && ($2 == "armeabi-v7a" || $2 == "arm64-v8a") && $NF ~ /\.so$/ { print $2 }' | sort -u)"
           for ABI in armeabi-v7a arm64-v8a; do
             grep -qx "$ABI" <<< "$ABI_LIST" || { echo "::error::APK is missing $ABI"; exit 1; }
           done
 
           mkdir -p release-files
           cp "$APK" release-files/Moregram-96.apk
-          aapt dump badging release-files/Moregram-96.apk | grep -q "package: name='org.telegram.messenger.moregram96'"
+          $ANDROID_HOME/build-tools/36.0.0/aapt dump badging release-files/Moregram-96.apk | grep -q "package: name='org.telegram.messenger.moregram96'"
 
       - name: Publish APK to GitHub Release
         shell: bash
